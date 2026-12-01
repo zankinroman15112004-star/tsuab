@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#2563eb" />
+<title>Расписание ТГАСУ</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --primary: #2563eb;
+    --lecture: #3b82f6;
+    --practice: #10b981;
+    --window: #94a3b8;
+    --today: #dbeafe;
+    --shadow: 0 1px 3px rgba(0,0,0,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+      --primary: #60a5fa;
+      --lecture: #60a5fa;
+      --practice: #34d399;
+      --window: #475569;
+      --today: #1e3a8a;
+      --shadow: 0 1px 3px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  body { padding: 12px; padding-bottom: 90px; max-width: 900px; margin: 0 auto; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 12px;
+  }
+  h1 { font-size: 1.15rem; font-weight: 700; }
+  .sub { font-size: .8rem; color: var(--muted); }
+  .refresh {
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--text); width: 40px; height: 40px; border-radius: 50%;
+    cursor: pointer; font-size: 1.1rem; transition: transform .3s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .refresh:active { transform: scale(.92); }
+  .refresh.spinning { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .week-nav {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 12px;
+    background: var(--card); border-radius: 12px; padding: 8px 12px;
+    box-shadow: var(--shadow);
+  }
+  .week-nav button {
+    background: none; border: none; color: var(--primary);
+    font-size: 1.4rem; cursor: pointer; padding: 4px 12px; border-radius: 8px;
+  }
+  .week-nav button:active { background: var(--border); }
+  .week-label { font-size: .9rem; font-weight: 600; text-align: center; flex: 1; }
+
+  .days {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    gap: 4px; margin-bottom: 16px;
+  }
+  .day {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 4px; text-align: center;
+    cursor: pointer; transition: background .2s, border-color .2s;
+  }
+  .day .name { font-size: .7rem; color: var(--muted); text-transform: uppercase; font-weight: 600; }
+  .day .date { font-size: .85rem; font-weight: 700; margin-top: 2px; }
+  .day.today { border-color: var(--primary); }
+  .day.today .date { color: var(--primary); }
+  .day.active { background: var(--primary); border-color: var(--primary); }
+  .day.active .name, .day.active .date { color: #fff; }
+
+  .lessons { display: flex; flex-direction: column; gap: 10px; }
+  .lesson {
+    background: var(--card); border-radius: 12px; padding: 12px 14px;
+    border-left: 5px solid var(--lecture); box-shadow: var(--shadow);
+    position: relative;
+  }
+  .lesson.practice { border-left-color: var(--practice); }
+  .lesson.window { border-left-color: var(--window); opacity: .75; }
+  .lesson .time { font-size: .8rem; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  .lesson .title { font-size: .95rem; font-weight: 700; margin-bottom: 6px; }
+  .lesson .row { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+  .lesson .row b { color: var(--text); font-weight: 500; }
+  .lesson .badge {
+    display: inline-block; font-size: .7rem; font-weight: 700;
+    padding: 2px 8px; border-radius: 6px; margin-top: 6px;
+    background: rgba(59,130,246,.12); color: var(--lecture);
+    text-transform: uppercase; letter-spacing: .5px;
+  }
+  .lesson.practice .badge { background: rgba(16,185,129,.12); color: var(--practice); }
+  .lesson.window .badge { background: rgba(148,163,184,.15); color: var(--window); }
+
+  .empty { text-align: center; padding: 40px 20px; color: var(--muted); }
+  .empty .icon { font-size: 2.5rem; margin-bottom: 8px; opacity: .5; }
+
+  .status {
+    text-align: center; font-size: .75rem; color: var(--muted);
+    margin-top: 20px; padding: 8px;
+  }
+  .status.error { color: #ef4444; }
+
+  @media (max-width: 400px) {
+    .day { padding: 6px 2px; }
+    .day .name { font-size: .6rem; }
+    .day .date { font-size: .75rem; }
+    h1 { font-size: 1rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Расписание</h1>
+    <div class="sub" id="groupName">ТГАСУ · группа</div>
+  </div>
+  <button class="refresh" id="refreshBtn" aria-label="Обновить">↻</button>
+</header>
+
+<div class="week-nav">
+  <button id="prevWeek" aria-label="Предыдущая неделя">‹</button>
+  <div class="week-label" id="weekLabel">Загрузка…</div>
+  <button id="nextWeek" aria-label="Следующая неделя">›</button>
+</div>
+
+<div class="days" id="days"></div>
+
+<div class="lessons" id="lessons"></div>
+
+<div class="status" id="status"></div>
+
+<script>
+/* ============ НАСТРОЙКИ ============ */
+const WORKER_URL = 'https://tsuab.zankinroman15112004.workers.dev'; // ← замените на ваш Worker
+const GROUP_ID = 'e2bd006c-f89a-4bb4-a1bc-20dd2c51512f';
+const BASE_URL = `https://rasp.tsuab.ru/groups/${GROUP_ID}`;
+
+const CACHE_KEY = 'tsuab_schedule_v1';
+const DAY_SHORT = ['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'];
+
+/* ============ СОСТОЯНИЕ ============ */
+let state = {
+  weekStart: null,        // Date — понедельник выбранной недели
+  selectedDay: null,      // 0..6 (ПН..ВС)
+  data: null,             // { days: [{name,date,lessons:[]}], weekLabel }
+  loading: false,
+};
+
+/* ============ УТИЛИТЫ ============ */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const fmtDate = d => `${pad(d.getDate())}.${pad(d.getMonth()+1)}`;
+const fmtParam = d => `${pad(d.getMonth()+1)}-${pad(d.getDate())}-${d.getFullYear()}`;
+
+function getMonday(d = new Date()) {
+  const x = new Date(d);
+  const day = x.getDay() || 7;         // ВС=0 → 7
+  x.setHours(0,0,0,0);
+  x.setDate(x.getDate() - (day - 1));
+  return x;
+}
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+
+/* ============ ПАРСЕР ============ */
+function parseSchedule(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const table = doc.querySelector('table');
+  if (!table) throw new Error('Таблица не найдена в ответе');
+
+  // Шапка
+  const headThs = table.querySelectorAll('thead th');
+  const days = [];
+  for (let i = 1; i < headThs.length; i++) {
+    const th = headThs[i];
+    const name = th.querySelector('div')?.textContent.trim() || DAY_SHORT[i-1];
+    const date = th.querySelector('.text-muted')?.textContent.trim() || '';
+    days.push({ name, date, lessons: [] });
+  }
+
+  // Тело
+  const rows = table.querySelectorAll('tbody tr');
+  rows.forEach(row => {
+    const timeTh = row.querySelector('th');
+    if (!timeTh) return;
+    const start = timeTh.querySelector('div')?.textContent.trim() || '';
+    const end = timeTh.querySelector('.text-muted')?.textContent.trim() || '';
+
+    const cells = row.querySelectorAll('td');
+    cells.forEach((cell, idx) => {
+      if (idx >= days.length) return;
+      const inner = cell.querySelector('div[class*="border-"]');
+      if (!inner) {
+        // пустая ячейка = окно
+        days[idx].lessons.push({ type: 'window', start, end });
+        return;
+      }
+      const isLecture = inner.classList.contains('border-lecture');
+      const isPractice = inner.classList.contains('border-practice');
+      const title = inner.querySelector('.font-weight-bold')?.textContent.trim() || '—';
+      const links = inner.querySelectorAll('a.text-primary');
+      // ссылки идут в порядке: аудитория, преподаватель
+      const room = links[0]?.textContent.trim() || '';
+      const teacher = links[1]?.textContent.trim() || '';
+      days[idx].lessons.push({
+        type: isLecture ? 'lecture' : isPractice ? 'practice' : 'unknown',
+        start, end, title, room, teacher,
+      });
+    });
+  });
+
+  // Убираем пустые дни и дни с одними окнами? Нет — оставляем всё.
+  return days;
+}
+
+/* ============ API ЧЕРЕЗ WORKER ============ */
+async function fetchWeek(monday) {
+  const url = `${BASE_URL}?date=${fmtParam(monday)}`;
+  const proxy = `${WORKER_URL}?url=${encodeURIComponent(url)}`;
+  const res = await fetch(proxy);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const html = await res.text();
+  const days = parseSchedule(html);
+  return { days, weekLabel: `${fmtDate(days[0] && monday || monday)} – ${fmtDate(addDays(monday, 6))}` };
+}
+
+/* ============ КЭШ ============ */
+function saveCache(mondayKey, payload) {
+  try {
+    const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+    cache[mondayKey] = { ts: Date.now(), ...payload };
+    // чистим старьё > 30 дней
+    const cutoff = Date.now() - 30 * 864e5;
+    for (const k in cache) if (cache[k].ts < cutoff) delete cache[k];
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+  } catch(e) { console.warn('cache save fail', e); }
+}
+function loadCache(mondayKey) {
+  try {
+    const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+    return cache[mondayKey] || null;
+  } catch(e) { return null; }
+}
+
+/* ============ РЕНДЕР ============ */
+function render() {
+  // Неделя
+  const mon = state.weekStart;
+  const sun = addDays(mon, 6);
+  $('weekLabel').textContent = `${fmtDate(mon)} – ${fmtDate(sun)}`;
+
+  // Дни
+  const today = new Date(); today.setHours(0,0,0,0);
+  const todayKey = today.getTime();
+  const days = state.data?.days || [];
+  const daysEl = $('days');
+  daysEl.innerHTML = '';
+  days.forEach((d, i) => {
+    const dateObj = addDays(mon, i);
+    const isToday = dateObj.getTime() === todayKey;
+    const div = document.createElement('div');
+    div.className = 'day' + (isToday ? ' today' : '') + (i === state.selectedDay ? ' active' : '');
+    div.innerHTML = `<div class="name">${d.name}</div><div class="date">${d.date || fmtDate(dateObj)}</div>`;
+    div.onclick = () => { state.selectedDay = i; render(); };
+    daysEl.appendChild(div);
+  });
+
+  // Пары
+  const lessonsEl = $('lessons');
+  lessonsEl.innerHTML = '';
+  const sel = days[state.selectedDay];
+  if (!sel || !sel.lessons.length) {
+    lessonsEl.innerHTML = `<div class="empty"><div class="icon">📚</div>Пар нет</div>`;
+  } else {
+    // сортировка по времени
+    const sorted = [...sel.lessons].sort((a,b) => (a.start||'').localeCompare(b.start||''));
+    sorted.forEach(l => {
+      const card = document.createElement('div');
+      card.className = 'lesson' + (l.type === 'practice' ? ' practice' : '') + (l.type === 'window' ? ' window' : '');
+      if (l.type === 'window') {
+        card.innerHTML = `
+          <div class="time">${l.start} – ${l.end}</div>
+          <div class="title">Окно</div>
+          <span class="badge">Окно</span>`;
+      } else {
+        card.innerHTML = `
+          <div class="time">${l.start} – ${l.end}</div>
+          <div class="title">${escape(l.title)}</div>
+          <div class="row">👤 <b>${escape(l.teacher || '—')}</b></div>
+          <div class="row">🚪 ауд. <b>${escape(l.room || '—')}</b></div>
+          <span class="badge">${l.type === 'lecture' ? 'Лекция' : 'Практика'}</span>`;
+      }
+      lessonsEl.appendChild(card);
+    });
+  }
+
+  // Статус
+  const st = $('status');
+  if (state.loading) st.textContent = 'Обновление…';
+  else if (state.error) { st.textContent = '⚠ ' + state.error; st.className = 'status error'; }
+  else if (state.cached) { st.textContent = 'Показаны сохранённые данные'; st.className = 'status'; }
+  else { st.textContent = 'Данные актуальны'; st.className = 'status'; }
+}
+
+function escape(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ============ ЛОГИКА ============ */
+async function loadWeek({ force = false } = {}) {
+  const mon = state.weekStart;
+  const key = mon.toISOString().slice(0,10);
+
+  // 1. Сразу показываем кэш (если есть)
+  if (!force) {
+    const cached = loadCache(key);
+    if (cached) {
+      state.data = cached.data || { days: cached.days };
+      state.cached = true;
+      state.error = null;
+      render();
+    }
+  }
+
+  // 2. Тянем свежие данные
+  state.loading = true;
+  state.error = null;
+  render();
+  try {
+    const fresh = await fetchWeek(mon);
+    state.data = { days: fresh.days };
+    state.cached = false;
+    state.error = null;
+    saveCache(key, { days: fresh.days });
+  } catch (e) {
+    state.error = e.message || 'Ошибка загрузки';
+    console.error(e);
+  } finally {
+    state.loading = false;
+    render();
+  }
+}
+
+function setWeek(monday, { force = false, keepDay = true } = {}) {
+  state.weekStart = monday;
+  if (!keepDay) state.selectedDay = 0;
+  // если сегодня попадает в эту неделю — выберем сегодня
+  const today = new Date(); today.setHours(0,0,0,0);
+  const diff = Math.round((today - monday) / 864e5);
+  if (diff >= 0 && diff < 7) state.selectedDay = diff;
+  loadWeek({ force });
+}
+
+/* ============ ИНИЦИАЛИЗАЦИЯ ============ */
+function init() {
+  state.weekStart = getMonday(new Date());
+  state.selectedDay = 0;
+
+  $('prevWeek').onclick = () => setWeek(addDays(state.weekStart, -7));
+  $('nextWeek').onclick = () => setWeek(addDays(state.weekStart, 7));
+  $('refreshBtn').onclick = () => {
+    $('refreshBtn').classList.add('spinning');
+    loadWeek({ force: true }).finally(() => {
+      $('refreshBtn').classList.remove('spinning');
+    });
+  };
+
+  // Автообновление при возврате на вкладку
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) loadWeek({ force: true });
+  });
+
+  // Регистрация SW (офлайн-кэш)
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(console.warn);
+  }
+
+  loadWeek();
+}
+
+init();
+</script>
+</body>
+</html>
