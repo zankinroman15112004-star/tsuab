@@ -1,4 +1,4 @@
-const CACHE = 'tsuab-v5';
+const CACHE = 'tsuab-v6';
 const ASSETS = ['./index.html', './manifest.json'];
 
 self.addEventListener('install', e => {
