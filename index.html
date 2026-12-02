@@ -386,7 +386,11 @@ function setWeek(monday, { force = false, keepDay = true } = {}) {
 /* ============ ИНИЦИАЛИЗАЦИЯ ============ */
 function init() {
   state.weekStart = getMonday(new Date());
-  state.selectedDay = 0;
+  
+  // Выбираем сегодняшний день (0=ПН ... 6=ВС)
+  const today = new Date(); today.setHours(0,0,0,0);
+  const dayIndex = (today.getDay() + 6) % 7; // ПН=0, ВС=6
+  state.selectedDay = dayIndex;
 
   $('prevWeek').onclick = () => setWeek(addDays(state.weekStart, -7));
   $('nextWeek').onclick = () => setWeek(addDays(state.weekStart, 7));
@@ -397,12 +401,10 @@ function init() {
     });
   };
 
-  // Автообновление при возврате на вкладку
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) loadWeek({ force: true });
   });
 
-  // Регистрация SW (офлайн-кэш)
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(console.warn);
   }
