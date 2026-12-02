@@ -84,7 +84,7 @@
 
   .week-nav {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 8px; margin-bottom: 12px;
+    gap: 8px;
     background: var(--card); border-radius: 12px; padding: 8px 12px;
     box-shadow: var(--shadow);
   }
@@ -94,6 +94,13 @@
   }
   .week-nav button:active { background: var(--border); }
   .week-label { font-size: .9rem; font-weight: 600; text-align: center; flex: 1; }
+
+  .week-parity {
+    text-align: center; font-size: .8rem; font-weight: 600;
+    color: var(--muted); margin: 6px 0 12px; letter-spacing: .3px;
+  }
+  .week-parity .even { color: var(--primary); }
+  .week-parity .odd  { color: var(--practice); }
 
   .days {
     display: grid; grid-template-columns: repeat(7, 1fr);
@@ -129,12 +136,8 @@
     background: var(--badge-lecture-bg); color: var(--lecture);
     text-transform: uppercase; letter-spacing: .5px;
   }
-  .lesson.practice .badge {
-    background: var(--badge-practice-bg); color: var(--practice);
-  }
-  .lesson.window .badge {
-    background: var(--badge-window-bg); color: var(--window);
-  }
+  .lesson.practice .badge { background: var(--badge-practice-bg); color: var(--practice); }
+  .lesson.window .badge { background: var(--badge-window-bg); color: var(--window); }
 
   .empty { text-align: center; padding: 40px 20px; color: var(--muted); }
   .empty .icon { font-size: 2.5rem; margin-bottom: 8px; opacity: .5; }
@@ -176,6 +179,8 @@
   <button id="nextWeek" aria-label="Следующая неделя">›</button>
 </div>
 
+<div class="week-parity" id="weekParity"></div>
+
 <div class="days" id="days"></div>
 <div class="lessons" id="lessons"></div>
 <div class="status" id="status"></div>
@@ -185,8 +190,9 @@
 const WORKER_URL = 'https://tsuab.zankinroman15112004.workers.dev'; // ← замените на ваш Worker
 
 const GROUPS = {
-  'e2bd006c-f89a-4bb4-a1bc-20dd2c51512f': { short: '112c1',  name: 'Группа 112c1' },
+  'e2bd006c-f89a-4bb4-a1bc-20dd2c51512f': { short: '112с1',   name: 'Группа 112с1' },
   '04dd73ed-010d-48fa-8580-62f82ddb58cd': { short: '1013/1', name: 'Группа 1013/1' },
+  'c227a44e-2f8c-42a3-9ec3-dae97bb3c7f4': { short: 'М08.26/24',  name: 'Группа М08.26/24' },
 };
 
 let currentGroupId = localStorage.getItem('tsuab_last_group');
@@ -195,7 +201,7 @@ if (!currentGroupId || !GROUPS[currentGroupId]) {
 }
 const getBaseUrl = () => `https://rasp.tsuab.ru/groups/${currentGroupId}`;
 
-const CACHE_PREFIX = 'tsuab_schedule_v8_';
+const CACHE_PREFIX = 'tsuab_schedule_v10_';
 const cacheKey = () => CACHE_PREFIX + currentGroupId;
 const DAY_SHORT = ['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'];
 
@@ -225,10 +231,26 @@ function getMonday(d = new Date()) {
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate()+n); return x; }
 function todayIndex() {
   const t = new Date(); t.setHours(0,0,0,0);
-  return (t.getDay() + 6) % 7; // ПН=0 ... ВС=6
+  return (t.getDay() + 6) % 7;
 }
 function escape(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ============ ЧЁТНОСТЬ НЕДЕЛИ ============ */
+function getAcademicYearStart() {
+  const now = new Date();
+  const year = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  return new Date(year, 8, 1); // 1 сентября
+}
+function getWeekNumber(monday) {
+  const start = getMonday(getAcademicYearStart());
+  const diff = Math.round((monday - start) / (7 * 864e5));
+  return diff + 1;
+}
+function getParity(monday) {
+  const n = getWeekNumber(monday);
+  return { number: n, parity: n % 2 === 0 ? 'чётная' : 'нечётная' };
 }
 
 /* ============ ПАРСЕР ============ */
@@ -281,10 +303,8 @@ function parseSchedule(html) {
 async function fetchWeek(monday, attempt = 1) {
   const url = `${getBaseUrl()}?date=${fmtParam(monday)}`;
   const proxy = `${WORKER_URL}?url=${encodeURIComponent(url)}`;
-
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15000);
-
   try {
     const res = await fetch(proxy, { signal: controller.signal });
     clearTimeout(timeout);
@@ -325,13 +345,18 @@ function render() {
   const sun = addDays(mon, 6);
   $('weekLabel').textContent = `${fmtDate(mon)} – ${fmtDate(sun)}`;
 
+  const { number, parity } = getParity(mon);
+  const pEl = $('weekParity');
+  if (pEl) {
+    pEl.innerHTML = `${number} неделя · <span class="${parity === 'чётная' ? 'even' : 'odd'}">${parity}</span>`;
+  }
+
   const today = new Date(); today.setHours(0,0,0,0);
   const todayKey = today.getTime();
   const days = state.data?.days || [];
   const daysEl = $('days');
   daysEl.innerHTML = '';
 
-  // Если данных ещё нет — рисуем 7 заглушек по датам
   const count = days.length || 7;
   for (let i = 0; i < count; i++) {
     const d = days[i] || { name: DAY_SHORT[i], date: '' };
@@ -459,7 +484,6 @@ function buildGroupSwitch() {
 }
 
 function init() {
-  // Всегда стартуем с текущей недели и сегодняшнего дня
   state.weekStart = getMonday(new Date());
   state.selectedDay = todayIndex();
 
@@ -478,7 +502,6 @@ function init() {
     if (!document.hidden) loadWeek({ force: true });
   });
 
-  // Автообновление Service Worker
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').then(reg => {
       reg.update();
