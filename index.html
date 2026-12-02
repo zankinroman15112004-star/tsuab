@@ -289,9 +289,21 @@ function render() {
   const lessonsEl = $('lessons');
   lessonsEl.innerHTML = '';
   const sel = days[state.selectedDay];
-  if (!sel || !sel.lessons.length) {
-    lessonsEl.innerHTML = `<div class="empty"><div class="icon">📚</div>Пар нет</div>`;
-  } else {
+  if (state.error && !state.data) {
+  lessonsEl.innerHTML = `
+    <div class="empty">
+      <div class="icon">⚠️</div>
+      <div>Не удалось загрузить расписание</div>
+      <div style="font-size:.85rem;margin-top:4px">${escape(state.error)}</div>
+      <button onclick="loadWeek({force:true})" 
+        style="margin-top:16px;padding:10px 24px;border:none;border-radius:10px;
+        background:var(--primary);color:#fff;font-size:.9rem;cursor:pointer">
+        Повторить
+      </button>
+    </div>`;
+} else if (!sel || !sel.lessons.length) {
+  lessonsEl.innerHTML = `<div class="empty"><div class="icon">📚</div>Пар нет</div>`;
+} else {
     // сортировка по времени
     const sorted = [...sel.lessons].sort((a,b) => (a.start||'').localeCompare(b.start||''));
     sorted.forEach(l => {
