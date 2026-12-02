@@ -185,7 +185,7 @@
 const WORKER_URL = 'https://tsuab.zankinroman15112004.workers.dev'; // ← замените на ваш Worker
 
 const GROUPS = {
-  'e2bd006c-f89a-4bb4-a1bc-20dd2c51512f': { short: 'Осн.',  name: 'Основная группа' },
+  'e2bd006c-f89a-4bb4-a1bc-20dd2c51512f': { short: '112c1',  name: 'Группа 112c1' },
   '04dd73ed-010d-48fa-8580-62f82ddb58cd': { short: '1013/1', name: 'Группа 1013/1' },
 };
 
@@ -195,7 +195,7 @@ if (!currentGroupId || !GROUPS[currentGroupId]) {
 }
 const getBaseUrl = () => `https://rasp.tsuab.ru/groups/${currentGroupId}`;
 
-const CACHE_PREFIX = 'tsuab_schedule_v7_';
+const CACHE_PREFIX = 'tsuab_schedule_v8_';
 const cacheKey = () => CACHE_PREFIX + currentGroupId;
 const DAY_SHORT = ['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'];
 
