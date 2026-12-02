@@ -385,12 +385,13 @@ function setWeek(monday, { force = false, keepDay = true } = {}) {
 
 /* ============ ИНИЦИАЛИЗАЦИЯ ============ */
 function init() {
+  // Всегда начинаем с текущей недели
   state.weekStart = getMonday(new Date());
   
-  // Выбираем сегодняшний день (0=ПН ... 6=ВС)
-  const today = new Date(); today.setHours(0,0,0,0);
-  const dayIndex = (today.getDay() + 6) % 7; // ПН=0, ВС=6
-  state.selectedDay = dayIndex;
+  // Всегда выбираем сегодняшний день (0=ПН ... 6=ВС)
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  state.selectedDay = (today.getDay() + 6) % 7; // ПН=0, ВС=6
 
   $('prevWeek').onclick = () => setWeek(addDays(state.weekStart, -7));
   $('nextWeek').onclick = () => setWeek(addDays(state.weekStart, 7));
