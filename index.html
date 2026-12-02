@@ -9,17 +9,20 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
 <style>
   :root {
-    --bg: #f8fafc;
+    --bg: #f1f5f9;
     --card: #ffffff;
     --text: #0f172a;
     --muted: #64748b;
-    --border: #e2e8f0;
+    --border: #cbd5e1;
     --primary: #2563eb;
-    --lecture: #3b82f6;
-    --practice: #10b981;
+    --lecture: #2563eb;
+    --practice: #059669;
     --window: #94a3b8;
     --today: #dbeafe;
-    --shadow: 0 1px 3px rgba(0,0,0,.08);
+    --shadow: 0 1px 3px rgba(0,0,0,.1);
+    --badge-lecture-bg: #dbeafe;
+    --badge-practice-bg: #d1fae5;
+    --badge-window-bg: #e2e8f0;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -31,9 +34,12 @@
       --primary: #60a5fa;
       --lecture: #60a5fa;
       --practice: #34d399;
-      --window: #475569;
+      --window: #64748b;
       --today: #1e3a8a;
       --shadow: 0 1px 3px rgba(0,0,0,.4);
+      --badge-lecture-bg: #1e3a8a;
+      --badge-practice-bg: #064e3b;
+      --badge-window-bg: #334155;
     }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -46,7 +52,7 @@
   body { padding: 12px; padding-bottom: 90px; max-width: 900px; margin: 0 auto; }
 
   header {
-    display: flex; align-items: center; justify-content: space-between;
+    display: flex; align-items: flex-start; justify-content: space-between;
     gap: 8px; margin-bottom: 12px;
   }
   h1 { font-size: 1.15rem; font-weight: 700; }
@@ -56,10 +62,25 @@
     color: var(--text); width: 40px; height: 40px; border-radius: 50%;
     cursor: pointer; font-size: 1.1rem; transition: transform .3s;
     display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
   }
   .refresh:active { transform: scale(.92); }
   .refresh.spinning { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  .group-switch {
+    display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap;
+  }
+  .group-switch button {
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--text); padding: 4px 10px; border-radius: 20px;
+    font-size: .75rem; font-weight: 600; cursor: pointer;
+    transition: all .2s;
+  }
+  .group-switch button.active {
+    background: var(--primary); border-color: var(--primary); color: #fff;
+  }
+  .group-switch button:active { transform: scale(.95); }
 
   .week-nav {
     display: flex; align-items: center; justify-content: space-between;
@@ -105,14 +126,22 @@
   .lesson .badge {
     display: inline-block; font-size: .7rem; font-weight: 700;
     padding: 2px 8px; border-radius: 6px; margin-top: 6px;
-    background: rgba(59,130,246,.12); color: var(--lecture);
+    background: var(--badge-lecture-bg); color: var(--lecture);
     text-transform: uppercase; letter-spacing: .5px;
   }
-  .lesson.practice .badge { background: rgba(16,185,129,.12); color: var(--practice); }
-  .lesson.window .badge { background: rgba(148,163,184,.15); color: var(--window); }
+  .lesson.practice .badge {
+    background: var(--badge-practice-bg); color: var(--practice);
+  }
+  .lesson.window .badge {
+    background: var(--badge-window-bg); color: var(--window);
+  }
 
   .empty { text-align: center; padding: 40px 20px; color: var(--muted); }
   .empty .icon { font-size: 2.5rem; margin-bottom: 8px; opacity: .5; }
+  .empty button {
+    margin-top: 16px; padding: 10px 24px; border: none; border-radius: 10px;
+    background: var(--primary); color: #fff; font-size: .9rem; cursor: pointer;
+  }
 
   .status {
     text-align: center; font-size: .75rem; color: var(--muted);
@@ -125,15 +154,18 @@
     .day .name { font-size: .6rem; }
     .day .date { font-size: .75rem; }
     h1 { font-size: 1rem; }
+    .lesson { padding: 10px 12px; }
+    .lesson .title { font-size: .9rem; }
   }
 </style>
 </head>
 <body>
 
 <header>
-  <div>
+  <div style="flex:1">
     <h1>Расписание</h1>
-    <div class="sub" id="groupName">ТГАСУ · группа</div>
+    <div class="group-switch" id="groupSwitch"></div>
+    <div class="sub" id="groupName" style="margin-top:4px"></div>
   </div>
   <button class="refresh" id="refreshBtn" aria-label="Обновить">↻</button>
 </header>
@@ -145,26 +177,36 @@
 </div>
 
 <div class="days" id="days"></div>
-
 <div class="lessons" id="lessons"></div>
-
 <div class="status" id="status"></div>
 
 <script>
 /* ============ НАСТРОЙКИ ============ */
 const WORKER_URL = 'https://tsuab.zankinroman15112004.workers.dev'; // ← замените на ваш Worker
-const GROUP_ID = 'e2bd006c-f89a-4bb4-a1bc-20dd2c51512f';
-const BASE_URL = `https://rasp.tsuab.ru/groups/${GROUP_ID}`;
 
-const CACHE_KEY = 'tsuab_schedule_v6';
+const GROUPS = {
+  'e2bd006c-f89a-4bb4-a1bc-20dd2c51512f': { short: 'Осн.',  name: 'Основная группа' },
+  '04dd73ed-010d-48fa-8580-62f82ddb58cd': { short: '1013/1', name: 'Группа 1013/1' },
+};
+
+let currentGroupId = localStorage.getItem('tsuab_last_group');
+if (!currentGroupId || !GROUPS[currentGroupId]) {
+  currentGroupId = 'e2bd006c-f89a-4bb4-a1bc-20dd2c51512f';
+}
+const getBaseUrl = () => `https://rasp.tsuab.ru/groups/${currentGroupId}`;
+
+const CACHE_PREFIX = 'tsuab_schedule_v7_';
+const cacheKey = () => CACHE_PREFIX + currentGroupId;
 const DAY_SHORT = ['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'];
 
 /* ============ СОСТОЯНИЕ ============ */
 let state = {
-  weekStart: null,        // Date — понедельник выбранной недели
-  selectedDay: null,      // 0..6 (ПН..ВС)
-  data: null,             // { days: [{name,date,lessons:[]}], weekLabel }
+  weekStart: null,
+  selectedDay: null,
+  data: null,
   loading: false,
+  error: null,
+  cached: false,
 };
 
 /* ============ УТИЛИТЫ ============ */
@@ -175,20 +217,26 @@ const fmtParam = d => `${pad(d.getMonth()+1)}-${pad(d.getDate())}-${d.getFullYea
 
 function getMonday(d = new Date()) {
   const x = new Date(d);
-  const day = x.getDay() || 7;         // ВС=0 → 7
+  const day = x.getDay() || 7;
   x.setHours(0,0,0,0);
   x.setDate(x.getDate() - (day - 1));
   return x;
 }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+function todayIndex() {
+  const t = new Date(); t.setHours(0,0,0,0);
+  return (t.getDay() + 6) % 7; // ПН=0 ... ВС=6
+}
+function escape(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 
 /* ============ ПАРСЕР ============ */
 function parseSchedule(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const table = doc.querySelector('table');
-  if (!table) throw new Error('Таблица не найдена в ответе');
+  if (!table) throw new Error('Таблица не найдена');
 
-  // Шапка
   const headThs = table.querySelectorAll('thead th');
   const days = [];
   for (let i = 1; i < headThs.length; i++) {
@@ -198,7 +246,6 @@ function parseSchedule(html) {
     days.push({ name, date, lessons: [] });
   }
 
-  // Тело
   const rows = table.querySelectorAll('tbody tr');
   rows.forEach(row => {
     const timeTh = row.querySelector('th');
@@ -211,7 +258,6 @@ function parseSchedule(html) {
       if (idx >= days.length) return;
       const inner = cell.querySelector('div[class*="border-"]');
       if (!inner) {
-        // пустая ячейка = окно
         days[idx].lessons.push({ type: 'window', start, end });
         return;
       }
@@ -219,7 +265,6 @@ function parseSchedule(html) {
       const isPractice = inner.classList.contains('border-practice');
       const title = inner.querySelector('.font-weight-bold')?.textContent.trim() || '—';
       const links = inner.querySelectorAll('a.text-primary');
-      // ссылки идут в порядке: аудитория, преподаватель
       const room = links[0]?.textContent.trim() || '';
       const teacher = links[1]?.textContent.trim() || '';
       days[idx].lessons.push({
@@ -229,53 +274,67 @@ function parseSchedule(html) {
     });
   });
 
-  // Убираем пустые дни и дни с одними окнами? Нет — оставляем всё.
   return days;
 }
 
 /* ============ API ЧЕРЕЗ WORKER ============ */
-async function fetchWeek(monday) {
-  const url = `${BASE_URL}?date=${fmtParam(monday)}`;
+async function fetchWeek(monday, attempt = 1) {
+  const url = `${getBaseUrl()}?date=${fmtParam(monday)}`;
   const proxy = `${WORKER_URL}?url=${encodeURIComponent(url)}`;
-  const res = await fetch(proxy);
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const html = await res.text();
-  const days = parseSchedule(html);
-  return { days, weekLabel: `${fmtDate(days[0] && monday || monday)} – ${fmtDate(addDays(monday, 6))}` };
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const res = await fetch(proxy, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const html = await res.text();
+    const days = parseSchedule(html);
+    return { days };
+  } catch (e) {
+    clearTimeout(timeout);
+    if (attempt < 3) {
+      await new Promise(r => setTimeout(r, 1000 * attempt));
+      return fetchWeek(monday, attempt + 1);
+    }
+    throw e;
+  }
 }
 
 /* ============ КЭШ ============ */
 function saveCache(mondayKey, payload) {
   try {
-    const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+    const cache = JSON.parse(localStorage.getItem(cacheKey()) || '{}');
     cache[mondayKey] = { ts: Date.now(), ...payload };
-    // чистим старьё > 30 дней
     const cutoff = Date.now() - 30 * 864e5;
     for (const k in cache) if (cache[k].ts < cutoff) delete cache[k];
-    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+    localStorage.setItem(cacheKey(), JSON.stringify(cache));
   } catch(e) { console.warn('cache save fail', e); }
 }
 function loadCache(mondayKey) {
   try {
-    const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+    const cache = JSON.parse(localStorage.getItem(cacheKey()) || '{}');
     return cache[mondayKey] || null;
   } catch(e) { return null; }
 }
 
 /* ============ РЕНДЕР ============ */
 function render() {
-  // Неделя
   const mon = state.weekStart;
   const sun = addDays(mon, 6);
   $('weekLabel').textContent = `${fmtDate(mon)} – ${fmtDate(sun)}`;
 
-  // Дни
   const today = new Date(); today.setHours(0,0,0,0);
   const todayKey = today.getTime();
   const days = state.data?.days || [];
   const daysEl = $('days');
   daysEl.innerHTML = '';
-  days.forEach((d, i) => {
+
+  // Если данных ещё нет — рисуем 7 заглушек по датам
+  const count = days.length || 7;
+  for (let i = 0; i < count; i++) {
+    const d = days[i] || { name: DAY_SHORT[i], date: '' };
     const dateObj = addDays(mon, i);
     const isToday = dateObj.getTime() === todayKey;
     const div = document.createElement('div');
@@ -283,50 +342,46 @@ function render() {
     div.innerHTML = `<div class="name">${d.name}</div><div class="date">${d.date || fmtDate(dateObj)}</div>`;
     div.onclick = () => { state.selectedDay = i; render(); };
     daysEl.appendChild(div);
-  });
-
-  // Пары
-  const lessonsEl = $('lessons');
-  lessonsEl.innerHTML = '';
-  const sel = days[state.selectedDay];
-  if (state.error && !state.data) {
-  lessonsEl.innerHTML = `
-    <div class="empty">
-      <div class="icon">⚠️</div>
-      <div>Не удалось загрузить расписание</div>
-      <div style="font-size:.85rem;margin-top:4px">${escape(state.error)}</div>
-      <button onclick="loadWeek({force:true})" 
-        style="margin-top:16px;padding:10px 24px;border:none;border-radius:10px;
-        background:var(--primary);color:#fff;font-size:.9rem;cursor:pointer">
-        Повторить
-      </button>
-    </div>`;
-} else if (!sel || !sel.lessons.length) {
-  lessonsEl.innerHTML = `<div class="empty"><div class="icon">📚</div>Пар нет</div>`;
-} else {
-    // сортировка по времени
-    const sorted = [...sel.lessons].sort((a,b) => (a.start||'').localeCompare(b.start||''));
-    sorted.forEach(l => {
-      const card = document.createElement('div');
-      card.className = 'lesson' + (l.type === 'practice' ? ' practice' : '') + (l.type === 'window' ? ' window' : '');
-      if (l.type === 'window') {
-        card.innerHTML = `
-          <div class="time">${l.start} – ${l.end}</div>
-          <div class="title">Окно</div>
-          <span class="badge">Окно</span>`;
-      } else {
-        card.innerHTML = `
-          <div class="time">${l.start} – ${l.end}</div>
-          <div class="title">${escape(l.title)}</div>
-          <div class="row">👤 <b>${escape(l.teacher || '—')}</b></div>
-          <div class="row">🚪 ауд. <b>${escape(l.room || '—')}</b></div>
-          <span class="badge">${l.type === 'lecture' ? 'Лекция' : 'Практика'}</span>`;
-      }
-      lessonsEl.appendChild(card);
-    });
   }
 
-  // Статус
+  const lessonsEl = $('lessons');
+  lessonsEl.innerHTML = '';
+
+  if (state.error && !state.data) {
+    lessonsEl.innerHTML = `
+      <div class="empty">
+        <div class="icon">⚠️</div>
+        <div>Не удалось загрузить расписание</div>
+        <div style="font-size:.85rem;margin-top:4px">${escape(state.error)}</div>
+        <button onclick="loadWeek({force:true})">Повторить</button>
+      </div>`;
+  } else {
+    const sel = days[state.selectedDay];
+    if (!sel || !sel.lessons || !sel.lessons.length) {
+      lessonsEl.innerHTML = `<div class="empty"><div class="icon">📚</div>Пар нет</div>`;
+    } else {
+      const sorted = [...sel.lessons].sort((a,b) => (a.start||'').localeCompare(b.start||''));
+      sorted.forEach(l => {
+        const card = document.createElement('div');
+        card.className = 'lesson' + (l.type === 'practice' ? ' practice' : '') + (l.type === 'window' ? ' window' : '');
+        if (l.type === 'window') {
+          card.innerHTML = `
+            <div class="time">${l.start} – ${l.end}</div>
+            <div class="title">Окно</div>
+            <span class="badge">Окно</span>`;
+        } else {
+          card.innerHTML = `
+            <div class="time">${l.start} – ${l.end}</div>
+            <div class="title">${escape(l.title)}</div>
+            <div class="row">👤 <b>${escape(l.teacher || '—')}</b></div>
+            <div class="row">🚪 ауд. <b>${escape(l.room || '—')}</b></div>
+            <span class="badge">${l.type === 'lecture' ? 'Лекция' : 'Практика'}</span>`;
+        }
+        lessonsEl.appendChild(card);
+      });
+    }
+  }
+
   const st = $('status');
   if (state.loading) st.textContent = 'Обновление…';
   else if (state.error) { st.textContent = '⚠ ' + state.error; st.className = 'status error'; }
@@ -334,27 +389,23 @@ function render() {
   else { st.textContent = 'Данные актуальны'; st.className = 'status'; }
 }
 
-function escape(s) {
-  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
 /* ============ ЛОГИКА ============ */
 async function loadWeek({ force = false } = {}) {
   const mon = state.weekStart;
   const key = mon.toISOString().slice(0,10);
 
-  // 1. Сразу показываем кэш (если есть)
   if (!force) {
     const cached = loadCache(key);
-    if (cached) {
-      state.data = cached.data || { days: cached.days };
+    const cachedDays = cached?.data?.days || cached?.days;
+    const hasLessons = cachedDays?.some(d => d.lessons?.length > 0);
+    if (hasLessons) {
+      state.data = { days: cachedDays };
       state.cached = true;
       state.error = null;
       render();
     }
   }
 
-  // 2. Тянем свежие данные
   state.loading = true;
   state.error = null;
   render();
@@ -365,7 +416,7 @@ async function loadWeek({ force = false } = {}) {
     state.error = null;
     saveCache(key, { days: fresh.days });
   } catch (e) {
-    state.error = e.message || 'Ошибка загрузки';
+    state.error = e.name === 'AbortError' ? 'Таймаут запроса' : (e.message || 'Ошибка загрузки');
     console.error(e);
   } finally {
     state.loading = false;
@@ -373,25 +424,46 @@ async function loadWeek({ force = false } = {}) {
   }
 }
 
-function setWeek(monday, { force = false, keepDay = true } = {}) {
+function setWeek(monday) {
   state.weekStart = monday;
-  if (!keepDay) state.selectedDay = 0;
-  // если сегодня попадает в эту неделю — выберем сегодня
   const today = new Date(); today.setHours(0,0,0,0);
   const diff = Math.round((today - monday) / 864e5);
   if (diff >= 0 && diff < 7) state.selectedDay = diff;
-  loadWeek({ force });
+  loadWeek();
 }
 
 /* ============ ИНИЦИАЛИЗАЦИЯ ============ */
+function buildGroupSwitch() {
+  const gs = $('groupSwitch');
+  gs.innerHTML = '';
+  Object.entries(GROUPS).forEach(([id, info]) => {
+    const btn = document.createElement('button');
+    btn.textContent = info.short;
+    btn.title = info.name;
+    if (id === currentGroupId) btn.classList.add('active');
+    btn.onclick = () => {
+      if (id === currentGroupId) return;
+      currentGroupId = id;
+      localStorage.setItem('tsuab_last_group', id);
+      state.selectedDay = todayIndex();
+      state.data = null;
+      state.cached = false;
+      state.error = null;
+      [...gs.children].forEach(c => c.classList.toggle('active', c === btn));
+      $('groupName').textContent = info.name;
+      loadWeek({ force: true });
+    };
+    gs.appendChild(btn);
+  });
+  $('groupName').textContent = GROUPS[currentGroupId].name;
+}
+
 function init() {
-  // Всегда начинаем с текущей недели
+  // Всегда стартуем с текущей недели и сегодняшнего дня
   state.weekStart = getMonday(new Date());
-  
-  // Всегда выбираем сегодняшний день (0=ПН ... 6=ВС)
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  state.selectedDay = (today.getDay() + 6) % 7; // ПН=0, ВС=6
+  state.selectedDay = todayIndex();
+
+  buildGroupSwitch();
 
   $('prevWeek').onclick = () => setWeek(addDays(state.weekStart, -7));
   $('nextWeek').onclick = () => setWeek(addDays(state.weekStart, 7));
@@ -406,23 +478,24 @@ function init() {
     if (!document.hidden) loadWeek({ force: true });
   });
 
+  // Автообновление Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.update();
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'activated' && navigator.serviceWorker.controller) {
+            window.location.reload();
+          }
+        });
+      });
+    }).catch(console.warn);
+  }
+
   loadWeek();
 }
-// Автообновление Service Worker при выходе новой версии
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(reg => {
-    reg.update(); // проверяем обновления при каждом открытии
-    reg.addEventListener('updatefound', () => {
-      const newWorker = reg.installing;
-      newWorker.addEventListener('statechange', () => {
-        if (newWorker.state === 'activated' && navigator.serviceWorker.controller) {
-          console.log('[SW] Новая версия активирована — перезагрузка');
-          window.location.reload();
-        }
-      });
-    });
-  }).catch(console.warn);
-}
+
 init();
 </script>
 </body>
