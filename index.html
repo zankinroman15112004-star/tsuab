@@ -406,13 +406,23 @@ function init() {
     if (!document.hidden) loadWeek({ force: true });
   });
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(console.warn);
-  }
-
   loadWeek();
 }
-
+// Автообновление Service Worker при выходе новой версии
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.update(); // проверяем обновления при каждом открытии
+    reg.addEventListener('updatefound', () => {
+      const newWorker = reg.installing;
+      newWorker.addEventListener('statechange', () => {
+        if (newWorker.state === 'activated' && navigator.serviceWorker.controller) {
+          console.log('[SW] Новая версия активирована — перезагрузка');
+          window.location.reload();
+        }
+      });
+    });
+  }).catch(console.warn);
+}
 init();
 </script>
 </body>
